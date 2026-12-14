@@ -1,0 +1,166 @@
+import { Check, Infinity as InfinityIcon, Pencil, Play, Plus, RotateCcw, Shield, Users, X } from 'lucide-react'
+import { buildDeck } from '../game/themes.js'
+import { MAX_GROUP, MIN_GROUP, PLAYER_COLORS, WIN_SCORE } from '../game/engine.js'
+import { FullscreenButton, Key, MuteButton, RotateHint, ThemeIcon } from '../components/ui.jsx'
+
+const NAME_KEY = { duo: 'names', group: 'groupNames', teams: 'teamNames' }
+
+export default function HomeScreen({ themes, settings, setSettings, savedGame, onStart, onResume, onEditor, onToggleMute }) {
+  const mode = settings.mode ?? 'duo'
+  const selected = settings.themes ?? themes.filter((t) => !t.adult).map((t) => t.id)
+  const validSelected = selected.filter((id) => themes.some((t) => t.id === id))
+  const deckSize = buildDeck(themes, validSelected).length
+
+  const set = (patch) => setSettings((s) => ({ ...s, ...patch }))
+  const toggleTheme = (id) =>
+    set({ themes: validSelected.includes(id) ? validSelected.filter((x) => x !== id) : [...validSelected, id] })
+
+  const minNames = mode === 'group' ? MIN_GROUP : 2
+  const stored = settings[NAME_KEY[mode]] ?? []
+  const names = stored.length >= minNames ? stored : [...stored, ...Array(minNames - stored.length).fill('')]
+  const setNames = (next) => set({ [NAME_KEY[mode]]: next })
+  const setName = (i, v) => setNames(names.map((n, j) => (j === i ? v : n)))
+
+  const start = () => onStart({ mode, names, cards: buildDeck(themes, validSelected) })
+
+  return (
+    <div className="h-full w-full overflow-y-auto p-3 sm:p-5">
+      <div className="mx-auto max-w-5xl flex flex-col gap-3 min-h-full">
+        <header className="flex items-center gap-3">
+          <div className="flex items-baseline gap-2">
+            <h1 className="font-display text-2xl sm:text-3xl font-black tracking-[0.25em] text-amber-dial">SINTONIA</h1>
+            <span className="text-xs text-cream-400 font-display hidden sm:inline">ache a frequência certa</span>
+          </div>
+          <div className="ml-auto flex gap-2">
+            <MuteButton muted={settings.muted} onToggle={onToggleMute} />
+            <FullscreenButton />
+          </div>
+        </header>
+        <RotateHint />
+
+        <div className="grid gap-3 landscape:grid-cols-[1fr_1.15fr] md:grid-cols-[1fr_1.15fr] flex-1">
+          {/* Coluna 1: modo + nomes */}
+          <section className="plate rounded-2xl p-3 flex flex-col gap-2.5">
+            <h2 className="font-display text-xs tracking-widest text-cream-400">MODO</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <ModeCard active={mode === 'duo'} onClick={() => set({ mode: 'duo' })} icon={<InfinityIcon size={18} />} title="Dupla" desc="2 pessoas, sem fim" />
+              <ModeCard active={mode === 'group'} onClick={() => set({ mode: 'group' })} icon={<Users size={18} />} title="Grupo" desc={`3+ pessoas, até ${WIN_SCORE}`} />
+              <ModeCard active={mode === 'teams'} onClick={() => set({ mode: 'teams' })} icon={<Shield size={18} />} title="Times" desc={`2 times, até ${WIN_SCORE}`} />
+            </div>
+            <p className="text-[11px] text-cream-400 leading-snug">
+              {mode === 'teams'
+                ? 'Os times se revezam: alguém do time dá a dica e o próprio time posiciona um ponteiro.'
+                : 'A cada rodada uma pessoa é a narradora (dá a dica e não pontua). As outras posicionam cada uma o seu ponteiro, sem ver o das outras.'}
+            </p>
+
+            <h2 className="font-display text-xs tracking-widest text-cream-400">{mode === 'teams' ? 'TIMES' : 'PESSOAS'}</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {names.map((n, i) => (
+                <div key={i} className="relative flex items-center">
+                  {mode !== 'teams' && (
+                    <span className="absolute left-2.5 size-3 rounded-full ring-2 ring-black/40" style={{ background: PLAYER_COLORS[i % PLAYER_COLORS.length] }} />
+                  )}
+                  <input
+                    value={n}
+                    onChange={(e) => setName(i, e.target.value)}
+                    maxLength={16}
+                    placeholder={mode === 'teams' ? `Time ${i === 0 ? 'A' : 'B'}` : `Pessoa ${i + 1}`}
+                    className={`lcd w-full rounded-lg py-2 pr-7 text-sm outline-none focus:ring-1 focus:ring-amber-dial placeholder:text-[#9fe3b0]/40 ${
+                      mode !== 'teams' ? 'pl-7' : 'pl-3'
+                    }`}
+                  />
+                  {mode === 'group' && names.length > MIN_GROUP && (
+                    <button
+                      onClick={() => setNames(names.filter((_, j) => j !== i))}
+                      className="absolute right-1.5 text-cream-400 p-0.5"
+                      aria-label="Remover pessoa"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {mode === 'group' && names.length < MAX_GROUP && (
+                <button
+                  onClick={() => setNames([...names, ''])}
+                  className="flex items-center justify-center gap-1 rounded-lg border border-dashed border-walnut-600 text-cream-400 text-sm py-2"
+                >
+                  <Plus size={14} /> Pessoa
+                </button>
+              )}
+            </div>
+
+            <div className="mt-auto flex flex-col gap-2 pt-1">
+              {savedGame && (
+                <Key variant="teal" onClick={onResume} className="w-full">
+                  <RotateCcw size={16} /> Continuar partida (rodada {savedGame.round})
+                </Key>
+              )}
+              <Key variant="primary" onClick={start} disabled={deckSize === 0} className="w-full py-3 text-base">
+                <Play size={18} fill="currentColor" /> {savedGame ? 'Nova partida' : 'Jogar'}
+              </Key>
+            </div>
+          </section>
+
+          {/* Coluna 2: temas */}
+          <section className="plate rounded-2xl p-3 flex flex-col gap-2 min-h-0">
+            <div className="flex items-center">
+              <h2 className="font-display text-xs tracking-widest text-cream-400">TEMAS</h2>
+              <span className="ml-2 lcd rounded px-1.5 text-[11px]">{deckSize} cartas</span>
+              <button
+                onClick={() => set({ themes: validSelected.length === themes.length ? [] : themes.map((t) => t.id) })}
+                className="ml-auto text-xs text-cream-400 underline underline-offset-2"
+              >
+                {validSelected.length === themes.length ? 'Limpar' : 'Todos'}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {themes.map((t) => {
+                const on = validSelected.includes(t.id)
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => toggleTheme(t.id)}
+                    className={`relative flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                      on ? 'border-amber-dial bg-amber-dial/10 text-cream-50' : 'border-walnut-600 bg-walnut-800/60 text-cream-400'
+                    }`}
+                  >
+                    <ThemeIcon name={t.icon} size={18} className={on ? 'text-amber-dial' : ''} />
+                    <span className="text-sm leading-tight flex-1">
+                      {t.name}
+                      <span className="block text-[10px] font-display opacity-60">{t.cards.length} cartas</span>
+                    </span>
+                    {on && <Check size={16} className="text-amber-dial" />}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-[11px] text-cream-400 leading-snug">
+              Durante o jogo você também pode usar o <b className="text-cream-200">Espectro Livre</b>: deixar em branco e falar os lados em
+              voz alta, ou escrever os dois lados na hora.
+            </p>
+            <Key variant="ghost" onClick={onEditor} className="mt-auto w-full">
+              <Pencil size={16} /> Criar temas e cartas
+            </Key>
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ModeCard({ active, onClick, icon, title, desc }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-xl border px-2.5 py-2 text-left transition ${
+        active ? 'border-amber-dial bg-amber-dial/10' : 'border-walnut-600 bg-walnut-800/60 opacity-75'
+      }`}
+    >
+      <div className={`flex items-center gap-1.5 font-display font-bold tracking-wider text-sm ${active ? 'text-amber-dial' : 'text-cream-200'}`}>
+        {icon} {title}
+      </div>
+      <p className="text-[11px] text-cream-400 mt-0.5 leading-tight">{desc}</p>
+    </button>
+  )
+}
