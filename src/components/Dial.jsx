@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SCORE_BANDS } from '../game/engine.js'
-import { pointerTick, ratchetTick } from '../audio/sfx.js'
+import { coverClose, pointerTick, ratchetTick } from '../audio/sfx.js'
 
 // Geometria (unidades do viewBox)
 const CX = 200
@@ -24,13 +24,15 @@ function wedge(a1, a2, r) {
 
 const BAND_COLORS = { 2: '#e9b949', 3: '#e2703a', 4: '#1f8a86' }
 
+// peekable: mostra a alça para puxar a tampa com o dedo e rever o alvo
 // pointers: [{ key, angle, color, label }] — ponteiros visíveis no momento
-export default function Dial({ phase, target, pointers = [], coverOpen, draggable, onGuess, onSpinDone }) {
+export default function Dial({ phase, target, pointers = [], coverOpen, draggable, peekable, onGuess, onSpinDone }) {
   const svgRef = useRef(null)
   const wheelRef = useRef(null)
   const rotRef = useRef(target - 90)
   const draggingRef = useRef(false)
   const lastTickRef = useRef(null)
+  const [peek, setPeek] = useState(null) // graus que a tampa está levantada (null = não está puxando)
 
   const applyRotation = (deg) => {
     rotRef.current = deg
@@ -103,8 +105,32 @@ export default function Dial({ phase, target, pointers = [], coverOpen, draggabl
     onGuess?.(a)
   }
 
+  // ── Puxar a tampa (rever o alvo) ─────────────────────────────────────────
+  // A tampa abre a partir da direita e acompanha o dedo; ao soltar, fecha.
+  const peeking = peekable && peek != null
+  const onPeekDown = (e) => {
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    setPeek(0)
+  }
+  const onPeekMove = (e) => {
+    if (!peeking) return
+    e.stopPropagation()
+    const a = angleFromEvent(e)
+    if (a == null) return
+    const lifted = 180 - a
+    if (Math.floor(lifted / 12) !== Math.floor(peek / 12)) ratchetTick()
+    setPeek(lifted)
+  }
+  const onPeekUp = (e) => {
+    e.stopPropagation()
+    if (peek > 0) coverClose()
+    setPeek(null)
+  }
+  const coverDeg = coverOpen ? -180 : peeking ? -peek : 0
+
   const onPointerDown = (e) => {
-    if (!draggable) return
+    if (!draggable || peeking) return
     draggingRef.current = true
     svgRef.current.setPointerCapture?.(e.pointerId)
     moveTo(e)
@@ -218,9 +244,9 @@ export default function Dial({ phase, target, pointers = [], coverOpen, draggabl
         {/* Tampa móvel — gira para baixo e some pelo recorte */}
         <g
           style={{
-            transform: `rotate(${coverOpen ? -180 : 0}deg)`,
+            transform: `rotate(${coverDeg}deg)`,
             transformOrigin: `${CX}px ${CY}px`,
-            transition: 'transform 0.9s cubic-bezier(.65,.05,.3,1.15)',
+            transition: peeking ? 'none' : `transform ${peekable ? '0.35s ease-out' : '0.9s cubic-bezier(.65,.05,.3,1.15)'}`,
           }}
         >
           <path d={wedge(0, 180, R_WHEEL + 2)} fill="url(#cover)" stroke="#0a1c21" strokeWidth="2" />
@@ -276,6 +302,31 @@ export default function Dial({ phase, target, pointers = [], coverOpen, draggabl
 
       {/* Área de toque maior quando arrastável */}
       {draggable && <rect x="-8" y="-8" width="416" height={CY + 20} fill="transparent" />}
+
+      {/* Alça da tampa — fica na base, fora da área do ponteiro, para ninguém abrir sem querer */}
+      {peekable && (
+        <g
+          className="cursor-grab active:cursor-grabbing"
+          style={{ touchAction: 'none' }}
+          onPointerDown={onPeekDown}
+          onPointerMove={onPeekMove}
+          onPointerUp={onPeekUp}
+          onPointerCancel={onPeekUp}
+          role="button"
+          aria-label="Puxar a tampa para rever o alvo"
+        >
+          <rect x="262" y={CY + 1} width="146" height="37" fill="transparent" />
+          <g opacity={peeking ? 0.45 : 1}>
+            <rect x="276" y={CY + 4} width="94" height="22" rx="6" fill="#1d4a55" stroke="#4f97a6" strokeWidth="1.2" />
+            {[283, 287, 291].map((x) => (
+              <line key={x} x1={x} y1={CY + 10} x2={x} y2={CY + 20} stroke="#8fc7d2" strokeWidth="1.4" strokeLinecap="round" />
+            ))}
+            <text x="331" y={CY + 15.5} fill="#e6f4f6" fontSize="10.5" fontWeight="700" textAnchor="middle" dominantBaseline="central">
+              Rever alvo ↑
+            </text>
+          </g>
+        </g>
+      )}
     </svg>
   )
 }

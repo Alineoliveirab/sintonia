@@ -1,6 +1,17 @@
 import { Check, Infinity as InfinityIcon, Pencil, Play, Plus, RotateCcw, Shield, Users, X } from 'lucide-react'
 import { buildDeck } from '../game/themes.js'
-import { MAX_GROUP, MIN_GROUP, PLAYER_COLORS, WIN_SCORE } from '../game/engine.js'
+import {
+  DEFAULT_TEAM_GOAL,
+  MAX_GROUP,
+  MAX_TEAMS,
+  MIN_GROUP,
+  MIN_TEAMS,
+  PLAYER_COLORS,
+  TEAM_COLORS,
+  TEAM_GOALS,
+  WIN_SCORE,
+  defaultTeamName,
+} from '../game/engine.js'
 import { FullscreenButton, Key, MuteButton, RotateHint, ThemeIcon } from '../components/ui.jsx'
 
 const NAME_KEY = { duo: 'names', group: 'groupNames', teams: 'teamNames' }
@@ -15,13 +26,17 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
   const toggleTheme = (id) =>
     set({ themes: validSelected.includes(id) ? validSelected.filter((x) => x !== id) : [...validSelected, id] })
 
-  const minNames = mode === 'group' ? MIN_GROUP : 2
+  const teams = mode === 'teams'
+  const minNames = { duo: 2, group: MIN_GROUP, teams: MIN_TEAMS }[mode]
+  const maxNames = { duo: 2, group: MAX_GROUP, teams: MAX_TEAMS }[mode]
+  const colors = teams ? TEAM_COLORS : PLAYER_COLORS
+  const goal = TEAM_GOALS.includes(settings.teamGoal) ? settings.teamGoal : DEFAULT_TEAM_GOAL
   const stored = settings[NAME_KEY[mode]] ?? []
   const names = stored.length >= minNames ? stored : [...stored, ...Array(minNames - stored.length).fill('')]
   const setNames = (next) => set({ [NAME_KEY[mode]]: next })
   const setName = (i, v) => setNames(names.map((n, j) => (j === i ? v : n)))
 
-  const start = () => onStart({ mode, names, cards: buildDeck(themes, validSelected) })
+  const start = () => onStart({ mode, names, cards: buildDeck(themes, validSelected), winScore: goal })
 
   return (
     <div className="h-full w-full overflow-y-auto p-3 sm:p-5">
@@ -45,47 +60,67 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
             <div className="grid grid-cols-3 gap-2">
               <ModeCard active={mode === 'duo'} onClick={() => set({ mode: 'duo' })} icon={<InfinityIcon size={18} />} title="Dupla" desc="2 pessoas, sem fim" />
               <ModeCard active={mode === 'group'} onClick={() => set({ mode: 'group' })} icon={<Users size={18} />} title="Grupo" desc={`3+ pessoas, até ${WIN_SCORE}`} />
-              <ModeCard active={mode === 'teams'} onClick={() => set({ mode: 'teams' })} icon={<Shield size={18} />} title="Times" desc={`2 times, até ${WIN_SCORE}`} />
+              <ModeCard active={mode === 'teams'} onClick={() => set({ mode: 'teams' })} icon={<Shield size={18} />} title="Times" desc={`${MIN_TEAMS} a ${MAX_TEAMS} times, até ${goal}`} />
             </div>
             <p className="text-[11px] text-cream-400 leading-snug">
-              {mode === 'teams'
-                ? 'Os times se revezam: alguém do time dá a dica e o próprio time posiciona um ponteiro.'
-                : 'A cada rodada uma pessoa é a narradora (dá a dica e não pontua). As outras posicionam cada uma o seu ponteiro, sem ver o das outras.'}
+              {
+                {
+                  duo: 'Vocês se revezam: uma dá a dica e a outra posiciona o ponteiro e pontua.',
+                  group:
+                    'A cada rodada uma pessoa é a narradora e as outras posicionam cada uma o seu ponteiro, sem ver o das outras. A narradora ganha +1 se a maioria pontuar e +3 se a maioria acertar o 4.',
+                  teams:
+                    'Os times se revezam: uma pessoa do time dá a dica e o resto entra em acordo sobre onde pôr o ponteiro. Quando alguém bate a meta, a volta termina antes de sair quem venceu.',
+                }[mode]
+              }
             </p>
 
-            <h2 className="font-display text-xs tracking-widest text-cream-400">{mode === 'teams' ? 'TIMES' : 'PESSOAS'}</h2>
+            {teams && (
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-xs tracking-widest text-cream-400">JOGAR ATÉ</h2>
+                {TEAM_GOALS.map((g) => (
+                  <button
+                    key={g}
+                    onClick={() => set({ teamGoal: g })}
+                    aria-pressed={g === goal}
+                    className={`flex-1 rounded-lg border py-1.5 font-display font-bold text-sm transition ${
+                      g === goal ? 'border-amber-dial bg-amber-dial/10 text-amber-dial' : 'border-walnut-600 bg-walnut-800/60 text-cream-400'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <h2 className="font-display text-xs tracking-widest text-cream-400">{teams ? 'TIMES' : 'PESSOAS'}</h2>
             <div className="grid grid-cols-2 gap-2">
               {names.map((n, i) => (
                 <div key={i} className="relative flex items-center">
-                  {mode !== 'teams' && (
-                    <span className="absolute left-2.5 size-3 rounded-full ring-2 ring-black/40" style={{ background: PLAYER_COLORS[i % PLAYER_COLORS.length] }} />
-                  )}
+                  <span className="absolute left-2.5 size-3 rounded-full ring-2 ring-black/40" style={{ background: colors[i % colors.length] }} />
                   <input
                     value={n}
                     onChange={(e) => setName(i, e.target.value)}
                     maxLength={16}
-                    placeholder={mode === 'teams' ? `Time ${i === 0 ? 'A' : 'B'}` : `Pessoa ${i + 1}`}
-                    className={`lcd w-full rounded-lg py-2 pr-7 text-sm outline-none focus:ring-1 focus:ring-amber-dial placeholder:text-[#9fe3b0]/40 ${
-                      mode !== 'teams' ? 'pl-7' : 'pl-3'
-                    }`}
+                    placeholder={teams ? defaultTeamName(i) : `Pessoa ${i + 1}`}
+                    className="lcd w-full rounded-lg py-2 pl-7 pr-7 text-sm outline-none focus:ring-1 focus:ring-amber-dial placeholder:text-[#9fe3b0]/40"
                   />
-                  {mode === 'group' && names.length > MIN_GROUP && (
+                  {names.length > minNames && (
                     <button
                       onClick={() => setNames(names.filter((_, j) => j !== i))}
                       className="absolute right-1.5 text-cream-400 p-0.5"
-                      aria-label="Remover pessoa"
+                      aria-label={teams ? 'Remover time' : 'Remover pessoa'}
                     >
                       <X size={14} />
                     </button>
                   )}
                 </div>
               ))}
-              {mode === 'group' && names.length < MAX_GROUP && (
+              {names.length < maxNames && (
                 <button
                   onClick={() => setNames([...names, ''])}
                   className="flex items-center justify-center gap-1 rounded-lg border border-dashed border-walnut-600 text-cream-400 text-sm py-2"
                 >
-                  <Plus size={14} /> Pessoa
+                  <Plus size={14} /> {teams ? 'Time' : 'Pessoa'}
                 </button>
               )}
             </div>

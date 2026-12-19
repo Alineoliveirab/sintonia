@@ -26,8 +26,18 @@ export const WIN_SCORE = 20
 export const MIN_GROUP = 3
 export const MAX_GROUP = 8
 
+// Modo times: quantidade de times e metas que dá para escolher.
+export const MIN_TEAMS = 2
+export const MAX_TEAMS = 5
+export const TEAM_GOALS = [20, 25, 30]
+export const DEFAULT_TEAM_GOAL = 30
+
+// Pontos da narradora no modo grupo (não se somam: vale o maior).
+export const NARRATOR_POINTS = { majorityHit: 1, majorityBullseye: 3 }
+
 // Cor do ponteiro de cada pessoa (na ordem de cadastro).
 export const PLAYER_COLORS = ['#d63b2a', '#7b4fe0', '#2b7de9', '#e04fa0', '#2fa85a', '#f08a1c', '#00a5b8', '#8a6a55']
+export const TEAM_COLORS = ['#d63b2a', '#2b7de9', '#2fa85a', '#f08a1c', '#7b4fe0']
 
 export const PHASES = {
   READY: 'ready', //         carta na mesa, tampa fechada → "Girar e Abrir"
@@ -40,7 +50,7 @@ export const PHASES = {
 
 // duo   = 2 pessoas, infinito, pontos individuais
 // group = 3+ pessoas, cada uma com seu ponteiro, até 20 pontos
-// teams = 2 times, um ponteiro por time, até 20 pontos
+// teams = 2 a 5 times, um ponteiro por vez, até a meta escolhida (20/25/30)
 export const MODES = { DUO: 'duo', GROUP: 'group', TEAMS: 'teams' }
 
 export function usesPlayers(state) {
@@ -54,6 +64,16 @@ export function scoreFor(guess, target) {
   return 0
 }
 
+// Maioria = mais da metade de quem adivinhou.
+export function narratorPoints(results) {
+  const majority = (n) => n > results.length / 2
+  if (majority(results.filter((r) => r.points === 4).length)) return NARRATOR_POINTS.majorityBullseye
+  if (majority(results.filter((r) => r.points > 0).length)) return NARRATOR_POINTS.majorityHit
+  return 0
+}
+
+export const defaultTeamName = (i) => `Time ${String.fromCharCode(65 + i)}`
+
 export function clampAngle(a) {
   return Math.min(DIAL_MAX, Math.max(DIAL_MIN, a))
 }
@@ -62,11 +82,12 @@ export function clampAngle(a) {
 /**
  * @param {object} config
  * @param {'duo'|'group'|'teams'} config.mode
- * @param {string[]} config.names  nomes das pessoas (duo/grupo) ou dos 2 times
+ * @param {string[]} config.names  nomes das pessoas (duo/grupo) ou dos times (2 a 5)
  * @param {{left:string,right:string,themeId:string}[]} config.cards
  * @param {number} config.seed
+ * @param {number} [config.winScore]  meta do modo times (uma de TEAM_GOALS)
  */
-export function createGame({ mode, names, cards, seed }) {
+export function createGame({ mode, names, cards, seed, winScore }) {
   const [deck, s1] = shuffle(cards, seed)
   const base = {
     version: 2,
@@ -82,16 +103,13 @@ export function createGame({ mode, names, cards, seed }) {
     result: null,
     history: [],
     winner: null,
-    winScore: mode === MODES.DUO ? null : WIN_SCORE,
+    winScore: goalFor(mode, winScore),
   }
 
   if (mode === MODES.TEAMS) {
     return {
       ...base,
-      teams: [
-        { name: names[0] || 'Time A', score: 0 },
-        { name: names[1] || 'Time B', score: 0 },
-      ],
+      teams: names.slice(0, MAX_TEAMS).map((n, i) => ({ name: n?.trim() || defaultTeamName(i), score: 0 })),
       activeTeam: 0,
     }
   }
@@ -102,6 +120,12 @@ export function createGame({ mode, names, cards, seed }) {
     color: PLAYER_COLORS[i % PLAYER_COLORS.length],
   }))
   return { ...base, players, narrator: 0, guessStep: 0, guesses: {} }
+}
+
+function goalFor(mode, winScore) {
+  if (mode === MODES.DUO) return null
+  if (mode === MODES.GROUP) return WIN_SCORE
+  return TEAM_GOALS.includes(winScore) ? winScore : DEFAULT_TEAM_GOAL
 }
 
 export function blankCard() {
@@ -184,15 +208,30 @@ export function canEditCard(state) {
   return state.phase === PHASES.READY || state.phase === PHASES.PSYCHIC
 }
 
+// A narradora pode reabrir a roleta para rever o alvo até o primeiro palpite
+// ser confirmado. Espiar é só visual: não muda o estado da partida.
+export function canPeek(state) {
+  return state.phase === PHASES.GUESSING && (!usesPlayers(state) || state.guessStep === 0)
+}
+
+// Alguém já bateu a meta, mas ainda há times para jogar nesta volta.
+export function isLastLap(state) {
+  if (state.mode !== MODES.TEAMS || state.winner != null) return false
+  const played = state.phase === PHASES.REVEAL ? state.activeTeam + 1 : state.activeTeam
+  const midLap = played > 0 && played < state.teams.length
+  return midLap && state.teams.some((t) => t.score >= state.winScore)
+}
+
 // ── Internos ────────────────────────────────────────────────────────────────
 function resolvePlayers(state) {
   const results = guessOrder(state).map((i) => {
     const angle = state.guesses[i]
     return { player: i, angle, points: scoreFor(angle, state.target) }
   })
+  const bonus = state.mode === MODES.GROUP ? narratorPoints(results) : null
   const players = state.players.map((p, i) => {
     const r = results.find((x) => x.player === i)
-    return r ? { ...p, score: p.score + r.points } : p
+    return { ...p, score: p.score + (r ? r.points : bonus ?? 0) }
   })
   const winner = checkWinner(players, state.winScore)
   return {
@@ -200,15 +239,20 @@ function resolvePlayers(state) {
     phase: PHASES.REVEAL,
     players,
     winner,
-    result: { guesses: results, best: Math.max(...results.map((r) => r.points)), winner },
-    history: [...state.history, { round: state.round, card: state.card, target: state.target, narrator: state.narrator, guesses: results }],
+    result: { guesses: results, best: Math.max(...results.map((r) => r.points)), narratorPoints: bonus, winner },
+    history: [
+      ...state.history,
+      { round: state.round, card: state.card, target: state.target, narrator: state.narrator, narratorPoints: bonus, guesses: results },
+    ],
   }
 }
 
 function resolveTeams(state) {
   const points = scoreFor(state.guess, state.target)
   const teams = state.teams.map((t, i) => (i === state.activeTeam ? { ...t, score: t.score + points } : t))
-  const winner = checkWinner(teams, state.winScore)
+  // Só decide no fim da volta, para todos os times jogarem o mesmo número de vezes.
+  const lapOver = state.activeTeam === teams.length - 1
+  const winner = lapOver ? checkWinner(teams, state.winScore) : null
   const results = [{ team: state.activeTeam, angle: state.guess, points }]
   return {
     ...state,
@@ -241,7 +285,7 @@ function advanceRound(state) {
   if (usesPlayers(state)) {
     return { ...base, narrator: (state.narrator + 1) % state.players.length, guessStep: 0, guesses: {} }
   }
-  return { ...base, activeTeam: 1 - state.activeTeam }
+  return { ...base, activeTeam: (state.activeTeam + 1) % state.teams.length }
 }
 
 function drawCard(state) {

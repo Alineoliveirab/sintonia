@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Flag, Home, Lock, Mic, PenLine, RefreshCw, SkipForward, Target, Trophy, X } from 'lucide-react'
 import Dial from '../components/Dial.jsx'
 import { FullscreenButton, IconButton, Key, MuteButton, ThemeIcon } from '../components/ui.jsx'
-import { PHASES, canEditCard, currentGuesser, guessOrder, isCoverOpen, roundsPlayed, standings, usesPlayers } from '../game/engine.js'
+import { PHASES, TEAM_COLORS, canEditCard, canPeek, currentGuesser, guessOrder, isCoverOpen, isLastLap, roundsPlayed, standings, usesPlayers } from '../game/engine.js'
 import { coverClose, coverOpen, scoreSound, winSound } from '../audio/sfx.js'
 
 const POINT_STYLE = {
@@ -11,7 +11,9 @@ const POINT_STYLE = {
   2: 'text-amber-dial',
   0: 'text-cream-400',
 }
-const TEAM_COLOR = '#d63b2a'
+
+// Pessoas guardam a própria cor; a do time sai da posição dele.
+const colorOf = (state, i) => (usesPlayers(state) ? state.players[i].color : TEAM_COLORS[i % TEAM_COLORS.length])
 
 const initial = (name) => name.trim().charAt(0).toUpperCase()
 
@@ -60,6 +62,7 @@ export default function GameScreen({ game, themes, muted, onToggleMute, onHome, 
               pointers={visiblePointers(state)}
               coverOpen={open}
               draggable={phase === PHASES.GUESSING}
+              peekable={canPeek(state)}
               onGuess={(angle) => dispatch({ type: 'SET_GUESS', angle })}
               onSpinDone={() => dispatch({ type: 'SPIN_DONE' })}
             />
@@ -92,6 +95,7 @@ export default function GameScreen({ game, themes, muted, onToggleMute, onHome, 
               mode: state.mode,
               names: (usesPlayers(state) ? state.players : state.teams).map((x) => x.name),
               cards: state.deck,
+              winScore: state.winScore,
             })
           }
           onQuit={onQuit}
@@ -118,8 +122,8 @@ function visiblePointers(state) {
     }
     return []
   }
-  if (phase === PHASES.GUESSING) return [{ key: 't', angle: state.guess, color: TEAM_COLOR }]
-  if (showResult) return [{ key: 't', angle: result.guesses[0].angle, color: TEAM_COLOR }]
+  if (phase === PHASES.GUESSING) return [{ key: 't', angle: state.guess, color: colorOf(state, state.activeTeam) }]
+  if (showResult) return [{ key: 't', angle: result.guesses[0].angle, color: colorOf(state, result.guesses[0].team) }]
   return []
 }
 
@@ -127,7 +131,13 @@ function visiblePointers(state) {
 function TopBar({ state, muted, onToggleMute, onHome, onEnd }) {
   const players = usesPlayers(state)
   const list = players ? state.players : state.teams
-  const isTurn = (i) => (players ? state.narrator === i : state.activeTeam === i)
+  const turn = players ? state.narrator : state.activeTeam
+  const isTurn = (i) => turn === i
+  // Com muita gente o placar rola: mantém quem está na vez à vista.
+  const turnRef = useRef(null)
+  useEffect(() => {
+    turnRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [turn])
   return (
     <div className="flex items-center gap-2 shrink-0 min-w-0">
       <IconButton label="Início" onClick={onHome}>
@@ -138,12 +148,13 @@ function TopBar({ state, muted, onToggleMute, onHome, onEnd }) {
         {list.map((x, i) => (
           <div
             key={i}
+            ref={isTurn(i) ? turnRef : null}
             className={`lcd rounded-lg px-2.5 h-9 flex items-center gap-1.5 text-sm shrink-0 ${
               isTurn(i) && state.phase !== PHASES.GAME_OVER ? 'ring-1 ring-amber-dial' : ''
             }`}
             title={players && isTurn(i) ? 'Narradora desta rodada' : undefined}
           >
-            {players && <span className="size-2.5 rounded-full shrink-0" style={{ background: x.color }} />}
+            <span className="size-2.5 rounded-full shrink-0" style={{ background: colorOf(state, i) }} />
             <span className="max-w-20 truncate">{x.name}</span>
             {players && isTurn(i) && <Mic size={12} className="text-amber-dial shrink-0" />}
             <b className="text-base">
@@ -154,7 +165,7 @@ function TopBar({ state, muted, onToggleMute, onHome, onEnd }) {
         ))}
       </div>
 
-      <span className="font-display text-xs text-cream-400 hidden sm:inline shrink-0">RODADA {state.round}</span>
+      <span className={`font-display text-xs text-cream-400 hidden shrink-0 ${list.length > 4 ? 'lg:inline' : 'sm:inline'}`}>RODADA {state.round}</span>
 
       <div className="ml-auto flex gap-2 shrink-0">
         <MuteButton muted={muted} onToggle={onToggleMute} />
@@ -217,6 +228,9 @@ function Controls({ state, dispatch, editing, setEditing }) {
         {who.name}
       </div>
       <p className="text-xs text-cream-400 leading-snug">{instruction(state)}</p>
+      {isLastLap(state) && (
+        <p className="text-xs text-amber-dial leading-snug font-bold">Última volta! Os times que faltam ainda jogam antes de sair quem venceu.</p>
+      )}
 
       <div className="mt-auto flex flex-col gap-2">
         {canEditCard(state) && (
@@ -273,6 +287,8 @@ function Controls({ state, dispatch, editing, setEditing }) {
 
 const POINT_MSG = { 4: 'Na mosca!', 3: 'Muito perto!', 2: 'Quase lá', 0: 'Fora da faixa' }
 
+const NARRATOR_MSG = { 3: 'maioria acertou o 4!', 1: 'maioria pontuou', 0: 'a maioria errou' }
+
 function ResultBox({ state }) {
   const r = state.result
   if (!r) return null
@@ -289,6 +305,16 @@ function ResultBox({ state }) {
           </div>
         )
       })}
+      {r.narratorPoints != null && (
+        <div className="flex items-center gap-1.5 text-sm border-t border-[#9fe3b0]/25 pt-0.5 mt-0.5">
+          <Mic size={12} className="text-amber-dial shrink-0" />
+          <span className="min-w-0">
+            <span className="block truncate">{state.players[state.narrator].name}</span>
+            <span className="block text-[10px] leading-tight opacity-70">{NARRATOR_MSG[r.narratorPoints]}</span>
+          </span>
+          <b className="ml-auto text-base">+{r.narratorPoints}</b>
+        </div>
+      )}
       {r.winner != null && (
         <div className="text-amber-dial">{(players ? state.players : state.teams)[r.winner].name} venceu!</div>
       )}
@@ -312,9 +338,9 @@ function roleText(state) {
     if (phase === PHASES.REVEAL) return { label: `RODADA ${state.round} · NARRADORA`, name: narrator.name, color: narrator.color }
     return { label: 'NARRADORA (DÁ A DICA)', name: narrator.name, color: narrator.color }
   }
-  const active = state.teams[state.activeTeam].name
-  if (phase === PHASES.GUESSING) return { label: 'TIME ADIVINHANDO', name: active }
-  return { label: 'VEZ DO TIME', name: active }
+  const active = { name: state.teams[state.activeTeam].name, color: colorOf(state, state.activeTeam) }
+  if (phase === PHASES.GUESSING) return { label: 'TIME ADIVINHANDO', ...active }
+  return { label: 'VEZ DO TIME', ...active }
 }
 
 function instruction(state) {
@@ -329,7 +355,7 @@ function instruction(state) {
     case PHASES.PSYCHIC:
       return 'Memorize o alvo e pense numa dica que fique nesse ponto do espectro. Depois feche a roleta e fale a dica.'
     case PHASES.GUESSING:
-      if (!players) return 'Arraste o ponteiro até onde o time acha que a dica está.'
+      if (!players) return 'Conversem, entrem em acordo e arrastem o ponteiro até onde o time acha que a dica está.'
       return state.guessStep > 0
         ? 'Passe o celular. Os palpites anteriores ficam escondidos — arraste o seu ponteiro.'
         : 'Arraste o seu ponteiro até onde você acha que a dica está.'
@@ -411,7 +437,7 @@ function GameOver({ state, onAgain, onQuit }) {
           {ranking.map((x, pos) => (
             <div key={x.index} className="flex items-center gap-2 text-sm">
               <span className="w-5 opacity-60">{pos + 1}º</span>
-              {players && <span className="size-2.5 rounded-full" style={{ background: x.color }} />}
+              <span className="size-2.5 rounded-full shrink-0" style={{ background: colorOf(state, x.index) }} />
               <span className="truncate">{x.name}</span>
               <b className="ml-auto text-base">{x.score} pts</b>
             </div>

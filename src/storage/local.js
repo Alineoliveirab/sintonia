@@ -29,7 +29,7 @@ export const loadCustom = () => read(KEYS.custom, { themes: [], extraCards: {} }
 export const saveCustom = (data) => write(KEYS.custom, data)
 
 export const loadSettings = () =>
-  read(KEYS.settings, { muted: false, mode: 'duo', names: ['', ''], groupNames: ['', '', ''], teamNames: ['', ''], themes: null })
+  read(KEYS.settings, { muted: false, mode: 'duo', names: ['', ''], groupNames: ['', '', ''], teamNames: ['', ''], teamGoal: 30, themes: null })
 export const saveSettings = (s) => write(KEYS.settings, s)
 
 // Partida em andamento (para retomar após recarregar a página).
