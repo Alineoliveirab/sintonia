@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { useGame } from './hooks/useGame.js'
 import { mergeThemes } from './game/themes.js'
 import { loadCustom, loadSettings, saveCustom, saveSettings } from './storage/local.js'
 import { setMuted, unlockAudio } from './audio/sfx.js'
+import { onlineAvailable } from './online/config.js'
+import StartScreen from './screens/StartScreen.jsx'
 import HomeScreen from './screens/HomeScreen.jsx'
 import GameScreen from './screens/GameScreen.jsx'
 import ThemeEditor from './screens/ThemeEditor.jsx'
 
+// O Firebase só é baixado por quem abre o modo de salas.
+const OnlineApp = lazy(() => import('./online/OnlineApp.jsx'))
+const invited = onlineAvailable && new URLSearchParams(location.search).has('sala')
+
 export default function App() {
   const game = useGame()
-  const [screen, setScreen] = useState('home')
+  const [screen, setScreen] = useState(invited ? 'online' : 'start')
   const [custom, setCustom] = useState(loadCustom)
   const [settings, setSettings] = useState(loadSettings)
 
@@ -32,6 +38,19 @@ export default function App() {
 
   return (
     <div className="panel-bg h-dvh w-full overflow-hidden">
+      {screen === 'start' && (
+        <StartScreen
+          muted={settings.muted}
+          onToggleMute={toggleMute}
+          onSingle={() => setScreen('home')}
+          onOnline={onlineAvailable ? () => setScreen('online') : null}
+        />
+      )}
+      {screen === 'online' && (
+        <Suspense fallback={<div className="h-full grid place-items-center font-display text-cream-200 animate-blink">Sintonizando…</div>}>
+          <OnlineApp themes={themes} settings={settings} setSettings={setSettings} onToggleMute={toggleMute} onExit={() => setScreen('start')} />
+        </Suspense>
+      )}
       {screen === 'home' && (
         <HomeScreen
           themes={themes}
@@ -44,6 +63,7 @@ export default function App() {
           }}
           onResume={() => setScreen('game')}
           onEditor={() => setScreen('editor')}
+          onBack={() => setScreen('start')}
           onToggleMute={toggleMute}
         />
       )}

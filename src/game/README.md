@@ -16,6 +16,8 @@ o mesmo estado + mesma ação dá sempre o mesmo resultado.
 | `NEXT_ROUND` | reveal | nova carta, alterna narradora/time |
 | `SKIP_CARD` | ready/psychic | troca a carta |
 | `SET_CARD {left,right}` | ready/psychic | espectro livre (vazio = em branco) |
+| `REVEAL {target, guesses \| angle}` | guessing | online: fecha a rodada com todos os palpites |
+| `SKIP_TURN` | antes do reveal | online: pula a vez sem pontuar |
 | `END_GAME` | qualquer | → gameover |
 
 ## Regras de pontuação
@@ -23,14 +25,11 @@ o mesmo estado + mesma ação dá sempre o mesmo resultado.
 - Times: `winScore` é 20, 25 ou 30, e a vitória só é checada no fim da volta.
 - `canPeek(state)` diz quando a narradora pode reabrir a tampa (só visual, sem ação).
 
-## Para ligar num banco multiplayer
-1. Crie a partida com `createGame(config)` e salve `state` num documento
-   (Firestore, Supabase Realtime, etc.).
-2. Troque `src/hooks/useGame.js` por um hook que:
-   - assina o documento remoto e usa o estado recebido;
-   - em `dispatch(action)`, roda `reduce(estadoAtual, action)` numa transação
-     (ou numa Edge Function) e grava o resultado.
-3. `SET_GUESS` dispara muitas vezes ao arrastar: mande com throttle (~10/s)
-   ou só envie o valor final junto do `CONFIRM_GUESS`.
-4. O alvo fica em `state.target`: num jogo online com telas separadas, filtre
-   esse campo para quem não é a narradora até a fase `reveal`.
+## Salas online
+`online.js` liga os usuários (`uid`) à engine, também sem conhecer o Firebase:
+- cada rodada tem um `rid` (`gid-rodada`); alvo, palpites e confirmações só valem para ele;
+- `toPublic` tira do estado o baralho, o alvo e os palpites antes de gravar;
+- quando todas confirmam, qualquer aparelho lê o alvo e os palpites e aplica `REVEAL`;
+- `SKIP_TURN` pula a vez sem pontuar (a narradora caiu).
+
+A gravação no banco fica em `src/online/room.js`.

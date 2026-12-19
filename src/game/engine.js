@@ -177,6 +177,25 @@ export function reduce(state, action) {
       return resolvePlayers(next)
     }
 
+    // Salas online: todas palpitam ao mesmo tempo e o resultado chega de uma vez.
+    // guesses = { [índice da pessoa]: ângulo } (dupla/grupo) ou angle (times).
+    case 'REVEAL': {
+      if (state.phase !== PHASES.GUESSING) return state
+      const base = { ...state, target: action.target }
+      if (!usesPlayers(state)) return resolveTeams({ ...base, guess: action.angle })
+      return resolvePlayers({ ...base, guesses: action.guesses })
+    }
+
+    // Pula a vez sem pontuar (ex.: a narradora caiu da sala).
+    case 'SKIP_TURN': {
+      if (state.phase === PHASES.REVEAL || state.phase === PHASES.GAME_OVER) return state
+      if (!usesPlayers(state) && state.activeTeam === state.teams.length - 1) {
+        const winner = checkWinner(state.teams, state.winScore)
+        if (winner != null) return { ...state, winner, result: null, phase: PHASES.GAME_OVER }
+      }
+      return advanceRound(state)
+    }
+
     case 'NEXT_ROUND': {
       if (state.phase !== PHASES.REVEAL) return state
       if (state.winner != null) return { ...state, phase: PHASES.GAME_OVER }
@@ -224,14 +243,16 @@ export function isLastLap(state) {
 
 // ── Internos ────────────────────────────────────────────────────────────────
 function resolvePlayers(state) {
-  const results = guessOrder(state).map((i) => {
+  // Quem não chegou a palpitar (caiu da sala) fica de fora da conta.
+  const answered = guessOrder(state).filter((i) => state.guesses[i] != null)
+  const results = answered.map((i) => {
     const angle = state.guesses[i]
     return { player: i, angle, points: scoreFor(angle, state.target) }
   })
   const bonus = state.mode === MODES.GROUP ? narratorPoints(results) : null
   const players = state.players.map((p, i) => {
     const r = results.find((x) => x.player === i)
-    return { ...p, score: p.score + (r ? r.points : bonus ?? 0) }
+    return { ...p, score: p.score + (r ? r.points : i === state.narrator ? bonus ?? 0 : 0) }
   })
   const winner = checkWinner(players, state.winScore)
   return {
@@ -239,7 +260,7 @@ function resolvePlayers(state) {
     phase: PHASES.REVEAL,
     players,
     winner,
-    result: { guesses: results, best: Math.max(...results.map((r) => r.points)), narratorPoints: bonus, winner },
+    result: { guesses: results, best: Math.max(0, ...results.map((r) => r.points)), narratorPoints: bonus, winner },
     history: [
       ...state.history,
       { round: state.round, card: state.card, target: state.target, narrator: state.narrator, narratorPoints: bonus, guesses: results },

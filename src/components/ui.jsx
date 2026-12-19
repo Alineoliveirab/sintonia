@@ -43,7 +43,7 @@ export function IconButton({ label, children, onClick, active }) {
         buttonClick()
         onClick?.(e)
       }}
-      className={`grid place-items-center size-9 rounded-lg border border-walnut-600 bg-walnut-800 text-cream-200 active:translate-y-px ${active ? 'ring-1 ring-amber-dial text-amber-dial' : ''}`}
+      className={`grid place-items-center size-9 shrink-0 rounded-lg border border-walnut-600 bg-walnut-800 text-cream-200 active:translate-y-px ${active ? 'ring-1 ring-amber-dial text-amber-dial' : ''}`}
     >
       {children}
     </button>

@@ -1,4 +1,4 @@
-import { Check, Infinity as InfinityIcon, Pencil, Play, Plus, RotateCcw, Shield, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, Infinity as InfinityIcon, Pencil, Play, Plus, RotateCcw, Shield, Users, X } from 'lucide-react'
 import { buildDeck } from '../game/themes.js'
 import {
   DEFAULT_TEAM_GOAL,
@@ -12,19 +12,16 @@ import {
   WIN_SCORE,
   defaultTeamName,
 } from '../game/engine.js'
-import { FullscreenButton, Key, MuteButton, RotateHint, ThemeIcon } from '../components/ui.jsx'
+import { FullscreenButton, IconButton, Key, MuteButton, RotateHint, ThemeIcon } from '../components/ui.jsx'
 
 const NAME_KEY = { duo: 'names', group: 'groupNames', teams: 'teamNames' }
 
-export default function HomeScreen({ themes, settings, setSettings, savedGame, onStart, onResume, onEditor, onToggleMute }) {
+export default function HomeScreen({ themes, settings, setSettings, savedGame, onStart, onResume, onEditor, onBack, onToggleMute }) {
   const mode = settings.mode ?? 'duo'
-  const selected = settings.themes ?? themes.filter((t) => !t.adult).map((t) => t.id)
-  const validSelected = selected.filter((id) => themes.some((t) => t.id === id))
+  const validSelected = selectedThemes(themes, settings)
   const deckSize = buildDeck(themes, validSelected).length
 
   const set = (patch) => setSettings((s) => ({ ...s, ...patch }))
-  const toggleTheme = (id) =>
-    set({ themes: validSelected.includes(id) ? validSelected.filter((x) => x !== id) : [...validSelected, id] })
 
   const teams = mode === 'teams'
   const minNames = { duo: 2, group: MIN_GROUP, teams: MIN_TEAMS }[mode]
@@ -42,6 +39,9 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
     <div className="h-full w-full overflow-y-auto p-3 sm:p-5">
       <div className="mx-auto max-w-5xl flex flex-col gap-3 min-h-full">
         <header className="flex items-center gap-3">
+          <IconButton label="Voltar" onClick={onBack}>
+            <ArrowLeft size={18} />
+          </IconButton>
           <div className="flex items-baseline gap-2">
             <h1 className="font-display text-2xl sm:text-3xl font-black tracking-[0.25em] text-amber-dial">SINTONIA</h1>
             <span className="text-xs text-cream-400 font-display hidden sm:inline">ache a frequência certa</span>
@@ -62,35 +62,9 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
               <ModeCard active={mode === 'group'} onClick={() => set({ mode: 'group' })} icon={<Users size={18} />} title="Grupo" desc={`3+ pessoas, até ${WIN_SCORE}`} />
               <ModeCard active={mode === 'teams'} onClick={() => set({ mode: 'teams' })} icon={<Shield size={18} />} title="Times" desc={`${MIN_TEAMS} a ${MAX_TEAMS} times, até ${goal}`} />
             </div>
-            <p className="text-[11px] text-cream-400 leading-snug">
-              {
-                {
-                  duo: 'Vocês se revezam: uma dá a dica e a outra posiciona o ponteiro e pontua.',
-                  group:
-                    'A cada rodada uma pessoa é a narradora e as outras posicionam cada uma o seu ponteiro, sem ver o das outras. A narradora ganha +1 se a maioria pontuar e +3 se a maioria acertar o 4.',
-                  teams:
-                    'Os times se revezam: uma pessoa do time dá a dica e o resto entra em acordo sobre onde pôr o ponteiro. Quando alguém bate a meta, a volta termina antes de sair quem venceu.',
-                }[mode]
-              }
-            </p>
+            <p className="text-[11px] text-cream-400 leading-snug">{MODE_HELP[mode]}</p>
 
-            {teams && (
-              <div className="flex items-center gap-2">
-                <h2 className="font-display text-xs tracking-widest text-cream-400">JOGAR ATÉ</h2>
-                {TEAM_GOALS.map((g) => (
-                  <button
-                    key={g}
-                    onClick={() => set({ teamGoal: g })}
-                    aria-pressed={g === goal}
-                    className={`flex-1 rounded-lg border py-1.5 font-display font-bold text-sm transition ${
-                      g === goal ? 'border-amber-dial bg-amber-dial/10 text-amber-dial' : 'border-walnut-600 bg-walnut-800/60 text-cream-400'
-                    }`}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            )}
+            {teams && <GoalPicker goal={goal} onChange={(teamGoal) => set({ teamGoal })} />}
 
             <h2 className="font-display text-xs tracking-widest text-cream-400">{teams ? 'TIMES' : 'PESSOAS'}</h2>
             <div className="grid grid-cols-2 gap-2">
@@ -139,37 +113,7 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
 
           {/* Coluna 2: temas */}
           <section className="plate rounded-2xl p-3 flex flex-col gap-2 min-h-0">
-            <div className="flex items-center">
-              <h2 className="font-display text-xs tracking-widest text-cream-400">TEMAS</h2>
-              <span className="ml-2 lcd rounded px-1.5 text-[11px]">{deckSize} cartas</span>
-              <button
-                onClick={() => set({ themes: validSelected.length === themes.length ? [] : themes.map((t) => t.id) })}
-                className="ml-auto text-xs text-cream-400 underline underline-offset-2"
-              >
-                {validSelected.length === themes.length ? 'Limpar' : 'Todos'}
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {themes.map((t) => {
-                const on = validSelected.includes(t.id)
-                return (
-                  <button
-                    key={t.id}
-                    onClick={() => toggleTheme(t.id)}
-                    className={`relative flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
-                      on ? 'border-amber-dial bg-amber-dial/10 text-cream-50' : 'border-walnut-600 bg-walnut-800/60 text-cream-400'
-                    }`}
-                  >
-                    <ThemeIcon name={t.icon} size={18} className={on ? 'text-amber-dial' : ''} />
-                    <span className="text-sm leading-tight flex-1">
-                      {t.name}
-                      <span className="block text-[10px] font-display opacity-60">{t.cards.length} cartas</span>
-                    </span>
-                    {on && <Check size={16} className="text-amber-dial" />}
-                  </button>
-                )
-              })}
-            </div>
+            <ThemePicker themes={themes} selected={validSelected} deckSize={deckSize} onChange={(ids) => set({ themes: ids })} />
             <p className="text-[11px] text-cream-400 leading-snug">
               Durante o jogo você também pode usar o <b className="text-cream-200">Espectro Livre</b>: deixar em branco e falar os lados em
               voz alta, ou escrever os dois lados na hora.
@@ -184,7 +128,7 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
   )
 }
 
-function ModeCard({ active, onClick, icon, title, desc }) {
+export function ModeCard({ active, onClick, icon, title, desc }) {
   return (
     <button
       onClick={onClick}
@@ -197,5 +141,77 @@ function ModeCard({ active, onClick, icon, title, desc }) {
       </div>
       <p className="text-[11px] text-cream-400 mt-0.5 leading-tight">{desc}</p>
     </button>
+  )
+}
+
+export const MODE_HELP = {
+  duo: 'Vocês se revezam: uma dá a dica e a outra posiciona o ponteiro e pontua.',
+  group:
+    'A cada rodada uma pessoa é a narradora e as outras posicionam cada uma o seu ponteiro, sem ver o das outras. A narradora ganha +1 se a maioria pontuar e +3 se a maioria acertar o 4.',
+  teams:
+    'Os times se revezam: uma pessoa do time dá a dica e o resto entra em acordo sobre onde pôr o ponteiro. Quando alguém bate a meta, a volta termina antes de sair quem venceu.',
+}
+
+export function selectedThemes(themes, settings) {
+  const selected = settings.themes ?? themes.filter((t) => !t.adult).map((t) => t.id)
+  return selected.filter((id) => themes.some((t) => t.id === id))
+}
+
+export function GoalPicker({ goal, onChange }) {
+  return (
+    <div className="flex items-center gap-2">
+      <h2 className="font-display text-xs tracking-widest text-cream-400">JOGAR ATÉ</h2>
+      {TEAM_GOALS.map((g) => (
+        <button
+          key={g}
+          onClick={() => onChange(g)}
+          aria-pressed={g === goal}
+          className={`flex-1 rounded-lg border py-1.5 font-display font-bold text-sm transition ${
+            g === goal ? 'border-amber-dial bg-amber-dial/10 text-amber-dial' : 'border-walnut-600 bg-walnut-800/60 text-cream-400'
+          }`}
+        >
+          {g}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ThemePicker({ themes, selected, deckSize, onChange }) {
+  const toggle = (id) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
+  return (
+    <>
+      <div className="flex items-center">
+        <h2 className="font-display text-xs tracking-widest text-cream-400">TEMAS</h2>
+        <span className="ml-2 lcd rounded px-1.5 text-[11px]">{deckSize} cartas</span>
+        <button
+          onClick={() => onChange(selected.length === themes.length ? [] : themes.map((t) => t.id))}
+          className="ml-auto text-xs text-cream-400 underline underline-offset-2"
+        >
+          {selected.length === themes.length ? 'Limpar' : 'Todos'}
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {themes.map((t) => {
+          const on = selected.includes(t.id)
+          return (
+            <button
+              key={t.id}
+              onClick={() => toggle(t.id)}
+              className={`relative flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                on ? 'border-amber-dial bg-amber-dial/10 text-cream-50' : 'border-walnut-600 bg-walnut-800/60 text-cream-400'
+              }`}
+            >
+              <ThemeIcon name={t.icon} size={18} className={on ? 'text-amber-dial' : ''} />
+              <span className="text-sm leading-tight flex-1">
+                {t.name}
+                <span className="block text-[10px] font-display opacity-60">{t.cards.length} cartas</span>
+              </span>
+              {on && <Check size={16} className="text-amber-dial" />}
+            </button>
+          )
+        })}
+      </div>
+    </>
   )
 }

@@ -5,7 +5,7 @@ import { FullscreenButton, IconButton, Key, MuteButton, ThemeIcon } from '../com
 import { PHASES, TEAM_COLORS, canEditCard, canPeek, currentGuesser, guessOrder, isCoverOpen, isLastLap, roundsPlayed, standings, usesPlayers } from '../game/engine.js'
 import { coverClose, coverOpen, scoreSound, winSound } from '../audio/sfx.js'
 
-const POINT_STYLE = {
+export const POINT_STYLE = {
   4: 'text-teal-dial',
   3: 'text-coral-dial',
   2: 'text-amber-dial',
@@ -13,9 +13,9 @@ const POINT_STYLE = {
 }
 
 // Pessoas guardam a própria cor; a do time sai da posição dele.
-const colorOf = (state, i) => (usesPlayers(state) ? state.players[i].color : TEAM_COLORS[i % TEAM_COLORS.length])
+export const colorOf = (state, i) => (usesPlayers(state) ? state.players[i].color : TEAM_COLORS[i % TEAM_COLORS.length])
 
-const initial = (name) => name.trim().charAt(0).toUpperCase()
+export const initial = (name) => name.trim().charAt(0).toUpperCase()
 
 export default function GameScreen({ game, themes, muted, onToggleMute, onHome, onQuit }) {
   const { state, dispatch, start } = game
@@ -23,23 +23,7 @@ export default function GameScreen({ game, themes, muted, onToggleMute, onHome, 
   const open = isCoverOpen(phase)
   const [editing, setEditing] = useState(false)
 
-  // ── Sons ligados às transições de fase ──────────────────────────────────
-  const prevOpen = useRef(open)
-  const prevPhase = useRef(phase)
-  useEffect(() => {
-    const changedOpen = prevOpen.current !== open
-    const enteredReveal = prevPhase.current !== PHASES.REVEAL && phase === PHASES.REVEAL
-    prevOpen.current = open
-    prevPhase.current = phase
-    if (changedOpen) open ? coverOpen() : coverClose()
-    if (enteredReveal && state.result) {
-      const t = setTimeout(() => {
-        scoreSound(state.result.best)
-        if (state.result.winner != null) setTimeout(winSound, 900)
-      }, 650)
-      return () => clearTimeout(t)
-    }
-  }, [open, phase, state.result])
+  useGameSounds(open, phase, state.result)
 
   useEffect(() => {
     if (!canEditCard(state)) setEditing(false)
@@ -105,7 +89,27 @@ export default function GameScreen({ game, themes, muted, onToggleMute, onHome, 
   )
 }
 
-function visiblePointers(state) {
+// Sons ligados às transições de fase.
+export function useGameSounds(open, phase, result) {
+  const prevOpen = useRef(open)
+  const prevPhase = useRef(phase)
+  useEffect(() => {
+    const changedOpen = prevOpen.current !== open
+    const enteredReveal = prevPhase.current !== PHASES.REVEAL && phase === PHASES.REVEAL
+    prevOpen.current = open
+    prevPhase.current = phase
+    if (changedOpen) open ? coverOpen() : coverClose()
+    if (enteredReveal && result) {
+      const t = setTimeout(() => {
+        scoreSound(result.best)
+        if (result.winner != null) setTimeout(winSound, 900)
+      }, 650)
+      return () => clearTimeout(t)
+    }
+  }, [open, phase, result])
+}
+
+export function visiblePointers(state) {
   const { phase, result } = state
   const showResult = (phase === PHASES.REVEAL || phase === PHASES.GAME_OVER) && result
   if (usesPlayers(state)) {
@@ -128,7 +132,7 @@ function visiblePointers(state) {
 }
 
 // ── Barra superior ──────────────────────────────────────────────────────────
-function TopBar({ state, muted, onToggleMute, onHome, onEnd }) {
+export function TopBar({ state, muted, onToggleMute, onHome, onEnd }) {
   const players = usesPlayers(state)
   const list = players ? state.players : state.teams
   const turn = players ? state.narrator : state.activeTeam
@@ -170,20 +174,22 @@ function TopBar({ state, muted, onToggleMute, onHome, onEnd }) {
       <div className="ml-auto flex gap-2 shrink-0">
         <MuteButton muted={muted} onToggle={onToggleMute} />
         <FullscreenButton />
-        <IconButton label="Encerrar partida" onClick={onEnd}>
-          <Flag size={18} />
-        </IconButton>
+        {onEnd && (
+          <IconButton label="Encerrar partida" onClick={onEnd}>
+            <Flag size={18} />
+          </IconButton>
+        )}
       </div>
     </div>
   )
 }
 
 // ── Carta do espectro ───────────────────────────────────────────────────────
-function SpectrumCard({ card, theme }) {
+export function SpectrumCard({ card, theme }) {
   const blank = card.blank || (!card.left && !card.right)
   return (
     <div className="shrink-0">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-1.5">
         <Side text={card.left} placeholder="Lado esquerdo" dir="left" blank={blank} />
         <div className="grid place-items-center px-1 text-cream-400">
           {theme ? <ThemeIcon name={theme.icon} size={16} /> : <PenLine size={16} />}
@@ -201,12 +207,12 @@ function Side({ text, placeholder, dir, blank }) {
   const Icon = dir === 'left' ? ChevronLeft : ChevronRight
   return (
     <div
-      className={`rounded-xl px-3 py-2 flex items-center gap-1.5 min-h-11 ${
+      className={`rounded-xl px-2 sm:px-3 py-2 flex items-center gap-1 sm:gap-1.5 min-h-11 min-w-0 ${
         dir === 'left' ? 'bg-cream-50 text-walnut-900' : 'bg-teal-dial text-cream-50 flex-row-reverse text-right'
       } ${blank ? 'opacity-60 border-2 border-dashed border-walnut-600' : ''}`}
     >
-      <Icon size={18} className="shrink-0 opacity-60" />
-      <span className="font-bold leading-tight text-sm sm:text-base">{text || <i className="font-normal opacity-60">{placeholder}</i>}</span>
+      <Icon className="size-3.5 sm:size-[18px] shrink-0 opacity-60" />
+      <span className="font-bold leading-tight text-sm sm:text-base min-w-0 [overflow-wrap:anywhere]">{text || <i className="font-normal opacity-60">{placeholder}</i>}</span>
     </div>
   )
 }
@@ -289,7 +295,7 @@ const POINT_MSG = { 4: 'Na mosca!', 3: 'Muito perto!', 2: 'Quase lá', 0: 'Fora 
 
 const NARRATOR_MSG = { 3: 'maioria acertou o 4!', 1: 'maioria pontuou', 0: 'a maioria errou' }
 
-function ResultBox({ state }) {
+export function ResultBox({ state }) {
   const r = state.result
   if (!r) return null
   const players = usesPlayers(state)
@@ -367,7 +373,7 @@ function instruction(state) {
 }
 
 // ── Espectro livre (caixinha rápida) ────────────────────────────────────────
-function CardEditor({ dispatch, onClose }) {
+export function CardEditor({ dispatch, onClose }) {
   const [left, setLeft] = useState('')
   const [right, setRight] = useState('')
   const apply = (l, r) => {
@@ -416,7 +422,7 @@ function CardEditor({ dispatch, onClose }) {
 }
 
 // ── Fim de jogo ─────────────────────────────────────────────────────────────
-function GameOver({ state, onAgain, onQuit }) {
+export function GameOver({ state, onAgain, onQuit, againLabel = 'Jogar de novo', waiting }) {
   const players = usesPlayers(state)
   const ranking = standings(state)
   const tied = ranking.length > 1 && ranking[0].score === ranking[1].score
@@ -448,9 +454,13 @@ function GameOver({ state, onAgain, onQuit }) {
           <Key variant="ghost" onClick={onQuit}>
             <Home size={16} /> Início
           </Key>
-          <Key variant="primary" onClick={onAgain}>
-            <RefreshCw size={16} /> Jogar de novo
-          </Key>
+          {waiting ? (
+            <p className="text-xs text-cream-400 self-center text-center leading-snug">{waiting}</p>
+          ) : (
+            <Key variant="primary" onClick={onAgain}>
+              <RefreshCw size={16} /> {againLabel}
+            </Key>
+          )}
         </div>
       </div>
     </div>
