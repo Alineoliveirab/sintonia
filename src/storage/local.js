@@ -24,7 +24,8 @@ function write(key, value) {
   }
 }
 
-// { themes: [{id,name,cards:[{id,left,right}]}], extraCards: { [builtinId]: [{id,left,right}] } }
+// { themes: [{id,name,cards:[{id,left,right}]}], extraCards: { [builtinId]: [{id,left,right}] },
+//   removed: [cardKey] — cartas originais excluídas }
 export const loadCustom = () => read(KEYS.custom, { themes: [], extraCards: {} })
 export const saveCustom = (data) => write(KEYS.custom, data)
 

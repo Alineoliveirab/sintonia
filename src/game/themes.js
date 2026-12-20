@@ -359,7 +359,11 @@ export const BUILTIN_THEMES = GROUPS.map((g) => {
 })
 
 // Junta temas embutidos + personalizados + cartas extras salvas pelo usuário.
+// Identifica uma carta original pelo texto: continua valendo se a lista mudar de ordem.
+export const cardKey = (c) => `${c.left}|${c.right}`.toLowerCase()
+
 export function mergeThemes(custom) {
+  const removed = new Set(custom?.removed ?? [])
   const extra = {}
   for (const [sid, cards] of Object.entries(custom?.extraCards ?? {})) {
     const gid = ALIAS[sid] ?? sid
@@ -367,7 +371,8 @@ export function mergeThemes(custom) {
   }
   const builtins = BUILTIN_THEMES.map((t) => ({
     ...t,
-    cards: [...t.cards, ...(extra[t.id] ?? []).map((c) => ({ ...c, themeId: t.id, custom: true }))],
+    removed: t.cards.filter((c) => removed.has(cardKey(c))),
+    cards: [...t.cards.filter((c) => !removed.has(cardKey(c))), ...(extra[t.id] ?? []).map((c) => ({ ...c, themeId: t.id, custom: true }))],
   }))
   const mine = (custom?.themes ?? []).map((t) => ({
     ...t,

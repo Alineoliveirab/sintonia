@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { IconButton, Key, ThemeIcon } from '../components/ui.jsx'
+import { cardKey } from '../game/themes.js'
 import { uid } from '../storage/local.js'
 
 export default function ThemeEditor({ themes, custom, setCustom, onBack }) {
@@ -30,6 +31,13 @@ export default function ThemeEditor({ themes, custom, setCustom, onBack }) {
         ? { ...c, extraCards: { ...c.extraCards, [theme.id]: [...(c.extraCards[theme.id] ?? []), card] } }
         : { ...c, themes: c.themes.map((t) => (t.id === theme.id ? { ...t, cards: [...t.cards, card] } : t)) },
     )
+  }
+
+  // As originais só ficam escondidas, para dar para restaurar.
+  const removeOriginal = (card) => setCustom((c) => ({ ...c, removed: [...new Set([...(c.removed ?? []), cardKey(card)])] }))
+  const restore = (cards) => {
+    const keys = new Set(cards.map(cardKey))
+    setCustom((c) => ({ ...c, removed: (c.removed ?? []).filter((k) => !keys.has(k)) }))
   }
 
   const deleteCard = (cardId) => {
@@ -108,16 +116,35 @@ export default function ThemeEditor({ themes, custom, setCustom, onBack }) {
                 <li key={c.id} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center text-sm">
                   <span className="rounded-md bg-cream-50 text-walnut-900 px-2 py-1 truncate">{c.left}</span>
                   <span className="rounded-md bg-teal-dial text-cream-50 px-2 py-1 truncate text-right">{c.right}</span>
-                  {c.custom ? (
-                    <button onClick={() => deleteCard(c.id)} className="text-cream-400 hover:text-coral-dial p-1" aria-label="Apagar carta">
-                      <Trash2 size={15} />
-                    </button>
-                  ) : (
-                    <span className="w-[23px]" />
-                  )}
+                  <button
+                    onClick={() => (c.custom ? deleteCard(c.id) : removeOriginal(c))}
+                    className="text-cream-400 hover:text-coral-dial p-2"
+                    aria-label={`Excluir carta ${c.left} e ${c.right}`}
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </li>
               ))}
-              {theme.cards.length === 0 && <li className="text-sm text-cream-400">Nenhuma carta ainda. Adicione a primeira acima.</li>}
+              {theme.cards.length === 0 && <li className="text-sm text-cream-400">Nenhuma carta neste tema. Adicione uma acima.</li>}
+              {theme.removed?.length > 0 && (
+                <>
+                  <li className="flex items-center gap-2 mt-3 text-xs text-cream-400">
+                    <span className="font-display tracking-widest">EXCLUÍDAS · {theme.removed.length}</span>
+                    <button onClick={() => restore(theme.removed)} className="ml-auto text-amber-dial underline underline-offset-2 p-1">
+                      Restaurar todas
+                    </button>
+                  </li>
+                  {theme.removed.map((c) => (
+                    <li key={c.id} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center text-sm">
+                      <span className="rounded-md border border-walnut-600 text-cream-400 px-2 py-1 truncate line-through">{c.left}</span>
+                      <span className="rounded-md border border-walnut-600 text-cream-400 px-2 py-1 truncate text-right line-through">{c.right}</span>
+                      <button onClick={() => restore([c])} className="text-amber-dial p-2" aria-label={`Restaurar carta ${c.left} e ${c.right}`}>
+                        <RotateCcw size={16} />
+                      </button>
+                    </li>
+                  ))}
+                </>
+              )}
             </ul>
           </section>
         )}

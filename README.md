@@ -31,7 +31,7 @@ primeiro palpite ser confirmado; na sala, a narradora pode rever até a roleta a
 Pontuação: 4 no centro do alvo, 3 e 2 nas faixas ao lado, 0 fora.
 
 Há 7 temas de cartas (o +18 começa desmarcado), o **Espectro Livre** para escrever ou
-falar os lados na hora, e um editor para criar temas e cartas (salvos no navegador).
+falar os lados na hora, e um editor para criar temas e criar, excluir ou restaurar cartas (salvo no navegador).
 
 ## Rodar
 

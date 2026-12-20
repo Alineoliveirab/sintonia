@@ -119,7 +119,7 @@ export default function HomeScreen({ themes, settings, setSettings, savedGame, o
               voz alta, ou escrever os dois lados na hora.
             </p>
             <Key variant="ghost" onClick={onEditor} className="mt-auto w-full">
-              <Pencil size={16} /> Criar temas e cartas
+              <Pencil size={16} /> Criar e excluir cartas
             </Key>
           </section>
         </div>
